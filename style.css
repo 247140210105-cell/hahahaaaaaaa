@@ -1,0 +1,47 @@
+/* Vật thể bay */
+.floater {
+  position: absolute;
+  bottom: -60px;
+  user-select: none;
+  will-change: transform, opacity;
+  /* Kết hợp 2 animation: bay lên + lắc ngang */
+  animation: floatUp var(--duration, 4s) ease-out forwards, 
+             sway var(--sway-duration, 2s) ease-in-out infinite alternate;
+}
+
+/* Ảnh/Icon bên trong */
+.floater img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3)); /* Tạo bóng đổ chân thực */
+}
+
+/* Khung chuyển động Bay từ dưới lên */
+@keyframes floatUp {
+  0% {
+    transform: translateY(0) scale(0.3);
+    opacity: 0;
+  }
+  10% {
+    transform: translateY(-5vh) scale(1.1);
+    opacity: 1;
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(-105vh) scale(0.9);
+    opacity: 0;
+  }
+}
+
+/* Khung chuyển động Lắc lượn sóng sang 2 bên */
+@keyframes sway {
+  0% {
+    margin-left: -20px;
+  }
+  100% {
+    margin-left: 20px;
+  }
+}

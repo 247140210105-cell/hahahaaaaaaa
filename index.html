@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hiệu Ứng Y Hệt Video</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background-color: #000; color: #fff; height: 100vh; overflow: hidden; }
+
+    /* Nút bấm trải nghiệm */
+    .control-menu { display: none; }
+    .control-menu.visible { display: block; }
+    .controls { position: fixed; bottom: 20px; right: 20px; z-index: 1000; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 40px); justify-content: flex-end; }
+    button { padding: 12px 18px; font-size: 15px; font-weight: bold; border: none; border-radius: 10px; cursor: pointer; background: #ff2c55; color: white; }
+    button.stop { background: #333; }
+
+    .menu-toggle {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 1001;
+      display: none;
+      padding: 14px 18px;
+      white-space: nowrap;
+      background: #ff2c55;
+      font-size: 15px;
+    }
+
+    .menu-toggle.visible { display: block; }
+
+    .control-menu.visible .controls {
+      bottom: 80px;
+    }
+
+    /* Màn hình chứa vật thể (thẻ floatingLayer trong video) */
+    #floatingLayer { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10; }
+
+    /* Cấu hình hình ảnh lơ lửng */
+    .floater-element { position: absolute; bottom: -80px; animation: floatUp 4s linear forwards; }
+    .floater-element img { width: 100%; height: 100%; object-fit: contain; }
+
+    :root {
+      --scale-factor: 1;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(calc(0.2 * var(--scale-factor))); opacity: 0; }
+      10% { opacity: 1; transform: translateY(-50px) scale(calc(0.6 * var(--scale-factor))); }
+      50% { transform: translateY(-55vh) scale(calc(2.5 * var(--scale-factor))); }
+      100% { transform: translateY(-110vh) scale(calc(4.5 * var(--scale-factor))); opacity: 0; }
+    }
+
+    /* Khung thêm hình ảnh */
+    .image-frame {
+      position: fixed;
+      bottom: 90px;
+      right: 20px;
+      background: linear-gradient(135deg, #1e1e2e 0%, #2d2d44 100%);
+      border: 2px solid #ff2c55;
+      border-radius: 14px;
+      padding: 22px;
+      width: min(520px, calc(100vw - 40px));
+      max-height: min(500px, calc(100vh - 120px));
+      z-index: 999;
+      box-shadow: 0 10px 36px rgba(255, 44, 85, 0.35);
+      overflow-y: auto;
+    }
+
+    .control-menu.visible .image-frame { display: block; }
+    .control-menu:not(.visible) .image-frame { display: none; }
+
+    .image-frame h3 {
+      color: #ff2c55;
+      margin-bottom: 14px;
+      font-size: 18px;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .image-frame-input {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .image-frame-input input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border: 1px solid #444;
+      border-radius: 8px;
+      background: #0d0d12;
+      color: #fff;
+      font-size: 13px;
+    }
+
+    .image-frame-input input::placeholder {
+      color: #666;
+    }
+
+    .image-frame-input input:focus {
+      outline: none;
+      border-color: #ff2c55;
+      box-shadow: 0 0 8px rgba(255, 44, 85, 0.3);
+    }
+
+    .add-image-btn {
+      padding: 10px 14px !important;
+      font-size: 13px !important;
+      background: #ff2c55 !important;
+      border-radius: 8px !important;
+    }
+
+    .gallery-preview {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    .gallery-item {
+      position: relative;
+      width: 100%;
+      height: 118px;
+      background: #0d0d12;
+      border: 1px solid #444;
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .gallery-item:hover {
+      border-color: #ff2c55;
+      box-shadow: 0 0 8px rgba(255, 44, 85, 0.3);
+    }
+
+    .gallery-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .gallery-item .delete-btn {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: rgba(255, 44, 85, 0.9);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      font-size: 12px;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .gallery-item:hover .delete-btn {
+      display: flex;
+    }
+
+    .image-count {
+      text-align: center;
+      color: #888;
+      font-size: 12px;
+      padding-top: 8px;
+      border-top: 1px solid #444;
+    }
+
+    /* Input file upload */
+    .file-input-wrapper {
+      position: relative;
+      overflow: hidden;
+      display: block;
+      margin-bottom: 15px;
+    }
+
+    .file-input-label {
+      display: block;
+      padding: 10px 12px;
+      background: #0d0d12;
+      border: 2px dashed #666;
+      border-radius: 6px;
+      text-align: center;
+      cursor: pointer;
+      font-size: 12px;
+      color: #aaa;
+      transition: all 0.3s ease;
+      overflow-wrap: anywhere;
+    }
+
+    .file-input-label:hover {
+      border-color: #ff2c55;
+      color: #ff2c55;
+    }
+
+    #imageFileInput,
+    #backgroundFileInput {
+      display: none;
+    }
+
+    /* Size controls */
+    .size-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-left: auto;
+    }
+
+    .size-btn {
+      padding: 8px 12px !important;
+      font-size: 12px !important;
+      background: #444 !important;
+      color: #fff !important;
+      border-radius: 6px !important;
+      cursor: pointer !important;
+      transition: all 0.3s ease;
+    }
+
+    .size-btn:hover {
+      background: #ff2c55 !important;
+    }
+
+    .size-display {
+      color: #aaa;
+      font-size: 12px;
+      min-width: 35px;
+      text-align: center;
+    }
+
+    /* Màn hình khóa */
+    .lock-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(135deg, #0a0e27 0%, #1a1a3e 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+    }
+
+    .lock-screen.hidden {
+      display: none;
+    }
+
+    .after-unlock-background {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background-image: url('https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1600&q=80');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      filter: brightness(0.55);
+      z-index: 1;
+    }
+
+    .after-unlock-background.visible { display: block; }
+
+    .main-entry-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9000;
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    .main-entry-screen.visible { display: flex; }
+
+    .main-entry-button {
+      padding: 18px 34px;
+      font-size: 18px;
+      background: #00d26a;
+      box-shadow: 0 0 24px rgba(0, 210, 106, 0.45);
+    }
+
+    .main-entry-button:hover { background: #00a651; }
+
+    .lock-container {
+      text-align: center;
+      background: rgba(0, 0, 0, 0.6);
+      padding: 40px;
+      border-radius: 20px;
+      border: 2px solid #ff2c55;
+      box-shadow: 0 8px 32px rgba(255, 44, 85, 0.3);
+      backdrop-filter: blur(10px);
+    }
+
+    .lock-container h1 {
+      font-size: 32px;
+      margin-bottom: 10px;
+      color: #ff2c55;
+    }
+
+    .lock-container p {
+      color: #aaa;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+
+    .password-input-group {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+      justify-content: center;
+    }
+
+    .password-dot {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #ff2c55;
+      border-radius: 50%;
+      background: transparent;
+      transition: all 0.3s ease;
+    }
+
+    .password-dot.filled {
+      background: #ff2c55;
+      box-shadow: 0 0 10px #ff2c55;
+    }
+
+    #passwordInput {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .password-button-group {
+      display: grid;
+      grid-template-columns: repeat(3, 80px);
+      gap: 10px;
+      margin-bottom: 20px;
+      justify-content: center;
+    }
+
+    .password-button-group button {
+      padding: 12px !important;
+      font-size: 18px !important;
+      font-weight: bold !important;
+      background: #ff2c55 !important;
+      border: none !important;
+      border-radius: 10px !important;
+      cursor: pointer !important;
+      transition: all 0.3s ease;
+    }
+
+    .password-button-group button:hover {
+      background: #ff1744 !important;
+      transform: scale(1.05);
+    }
+
+    .password-button-group button:active {
+      transform: scale(0.95);
+    }
+
+    .delete-password-btn {
+      padding: 10px 20px !important;
+      background: #666 !important;
+      font-size: 14px !important;
+    }
+
+    .delete-password-btn:hover {
+      background: #888 !important;
+    }
+
+    .submit-password-btn {
+      padding: 12px 30px !important;
+      background: #00d26a !important;
+      font-size: 14px !important;
+      width: 200px;
+    }
+
+    .submit-password-btn:hover {
+      background: #00a651 !important;
+    }
+
+    .error-message {
+      color: #ff6b6b;
+      font-size: 12px;
+      height: 16px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .controls {
+        left: 20px;
+        right: 20px;
+        max-width: none;
+      }
+
+      .image-frame {
+        left: 20px;
+        right: 20px;
+        width: auto;
+        padding: 14px;
+      }
+
+      .image-frame-input {
+        flex-wrap: wrap;
+      }
+
+      .image-frame-input input {
+        width: 100%;
+        flex-basis: 100%;
+      }
+
+      .add-image-btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Màn hình khóa -->
+  <div class="lock-screen" id="lockScreen">
+    <div class="lock-container">
+      <h1>🔐 Nhập Mật Mã</h1>
+      <p>Nhập mật mã để truy cập ứng dụng</p>
+      
+      <div class="error-message" id="errorMessage"></div>
+      
+      <div class="password-input-group" id="passwordDots"></div>
+      
+      <div class="password-button-group">
+        <button onclick="addPasswordDigit('1')">1</button>
+        <button onclick="addPasswordDigit('2')">2</button>
+        <button onclick="addPasswordDigit('3')">3</button>
+        <button onclick="addPasswordDigit('4')">4</button>
+        <button onclick="addPasswordDigit('5')">5</button>
+        <button onclick="addPasswordDigit('6')">6</button>
+        <button onclick="addPasswordDigit('7')">7</button>
+        <button onclick="addPasswordDigit('8')">8</button>
+        <button onclick="addPasswordDigit('9')">9</button>
+        <button onclick="addPasswordDigit('0')" style="grid-column: 2;">0</button>
+      </div>
+      
+      <div style="display: flex; gap: 10px; justify-content: center;">
+        <button class="delete-password-btn" onclick="deletePasswordDigit()">← Xóa</button>
+        <button class="submit-password-btn" onclick="checkPassword()">Xác Nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="after-unlock-background" id="afterUnlockBackground"></div>
+
+  <div class="main-entry-screen" id="mainEntryScreen">
+    <button class="main-entry-button" onclick="enterMainScreen()">Hahahahah</button>
+  </div>
+
+  <button class="menu-toggle" id="menuToggle" onclick="toggleControlMenu()">☰ Menu</button>
+
+  <div class="control-menu" id="controlMenu">
+    <div class="controls">
+      <div class="size-controls">
+        <button class="size-btn" onclick="decreaseSize()">−</button>
+        <div class="size-display" id="sizeDisplay">100%</div>
+        <button class="size-btn" onclick="increaseSize()">+</button>
+      </div>
+    </div>
+
+    <!-- Khung thêm hình ảnh -->
+    <div class="image-frame">
+      <h3>🖼️ Thêm Hình Ảnh</h3>
+      
+      <!-- Upload từ máy tính -->
+      <div class="file-input-wrapper">
+        <label for="imageFileInput" class="file-input-label">
+          📁 Thay icon bằng ảnh trong máy
+        </label>
+        <input type="file" id="imageFileInput" accept="image/*" multiple onchange="handleFileUpload(event)">
+      </div>
+
+      <div class="file-input-wrapper">
+        <label for="backgroundFileInput" class="file-input-label">
+          🖼️ Chọn ảnh nền từ máy tính
+        </label>
+        <input type="file" id="backgroundFileInput" accept="image/*" onchange="handleBackgroundUpload(event)">
+      </div>
+
+      <div class="file-input-wrapper">
+        <label for="musicFileInput" class="file-input-label">
+          🎵 Chọn nhạc từ máy tính
+        </label>
+        <input type="file" id="musicFileInput" accept="audio/*" onchange="handleMusicUpload(event)">
+      </div>
+
+      <div class="file-input-wrapper">
+        <button class="file-input-label" type="button" onclick="clearSavedMusic()" style="background:#2d2d44; color:#fff; border-color:#ff2c55;">
+          🗑️ Xóa nhạc đã lưu
+        </button>
+      </div>
+
+      <div class="file-input-wrapper">
+        <button class="file-input-label" type="button" onclick="checkSavedMusicStatus()" style="background:#1d2a38; color:#fff; border-color:#3ecf8e;">
+          🔎 Kiểm tra nhạc đã lưu
+        </button>
+      </div>
+
+      <div class="file-input-wrapper">
+        <button class="file-input-label" type="button" onclick="exportSettingsToJson()" style="background:#2d1a38; color:#fff; border-color:#8a6bff;">
+          📦 Xuất file cấu hình JSON
+        </button>
+      </div>
+
+      <div class="file-input-wrapper">
+        <label for="configFileInput" class="file-input-label" style="background:#1b2f2a; color:#fff; border-color:#3ecf8e;">
+          📥 Nhập file cấu hình JSON
+        </label>
+        <input type="file" id="configFileInput" accept="application/json" onchange="importSettingsFromJson(event)">
+      </div>
+      
+      <!-- Thêm từ URL -->
+      <div class="image-frame-input">
+        <input type="text" id="imageUrlInput" placeholder="Nhập URL hình ảnh...">
+        <button class="add-image-btn" onclick="addImageURL()">Thêm</button>
+      </div>
+      
+      <div class="gallery-preview" id="galleryPreview"></div>
+      <div class="image-count" id="imageCount">Tổng: 0 hình ảnh</div>
+    </div>
+  </div>
+
+  <div id="floatingLayer"></div>
+  <audio id="backgroundAudio" loop></audio>
+
+  <script>
+    // -------------------------------------------------------------------------
+    // 1. THÊM / THAY LINK HÌNH ẢNH CỦA BẠN VÀO MẢNG NÀY:
+    // -------------------------------------------------------------------------
+    const defaultImage = "https://cdn-icons-png.flaticon.com/512/833/833472.png";
+    const defaultBackgroundImage = "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1600&q=80";
+    const savedImages = JSON.parse(localStorage.getItem("floatingImages") || "null");
+    const myImages = savedImages?.length ? savedImages : [defaultImage];
+    const savedBackgroundImage = localStorage.getItem("unlockBackground") || defaultBackgroundImage;
+    const savedMusicData = localStorage.getItem("unlockMusicData") || "";
+
+    const musicDB = new Promise((resolve, reject) => {
+      const request = indexedDB.open("unlockMusicDB", 1);
+      request.onupgradeneeded = function(event) {
+        const db = event.target.result;
+        if (!db.objectStoreNames.contains("musicStore")) {
+          db.createObjectStore("musicStore");
+        }
+      };
+      request.onsuccess = function() {
+        resolve(request.result);
+      };
+      request.onerror = function() {
+        reject(request.error);
+      };
+    });
+
+    let floatingEnabled = false;
+    let floatingTimer = null;
+    const floatingLayer = document.getElementById("floatingLayer");
+    const afterUnlockBackground = document.getElementById("afterUnlockBackground");
+    const backgroundAudio = document.getElementById("backgroundAudio");
+
+    function isSmallScreen() {
+      return window.innerWidth <= 768;
+    }
+    
+    // Hàm tạo vật thể tạo ảnh lơ lửng
+    function createFloater() {
+      if (!floatingEnabled) return;
+      
+      // Kiểm tra nếu không có hình ảnh nào
+      if (myImages.length === 0) {
+        return;
+      }
+
+      const floater = document.createElement("div");
+      floater.className = "floater-element";
+
+      const img = document.createElement("img");
+      img.src = myImages[Math.floor(Math.random() * myImages.length)];
+      floater.appendChild(img);
+
+      const randomX = Math.random() * 80 + 10;
+      const randomSize = Math.floor(Math.random() * 20 + 40);
+
+      floater.style.left = `${randomX}vw`;
+      floater.style.width = `${randomSize}px`;
+      floater.style.height = `${randomSize}px`;
+
+      floatingLayer.appendChild(floater);
+
+      setTimeout(() => { floater.remove(); }, 4000);
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. CHÍNH XÁC Y HỆT ĐOẠN CODE TRONG VIDEO CỦA BẠN (DÒNG 1 -> DÒNG 16)
+    // -------------------------------------------------------------------------
+    function Khoidong() {
+      if (myImages.length === 0) {
+        alert("Vui lòng thêm hình ảnh trước!");
+        return;
+      }
+      
+      if (
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        floatingTimer
+      ) {
+        return;
+      }
+      floatingEnabled = true;
+      floatingTimer = setInterval(createFloater, isSmallScreen() ? 1200 : 700);
+    }
+
+    function Dunglai() {
+      floatingEnabled = false;
+      clearInterval(floatingTimer);
+      floatingTimer = null;
+      floatingLayer.replaceChildren();
+    }
+
+    function enterMainScreen() {
+      document.getElementById("mainEntryScreen").classList.remove("visible");
+      document.getElementById("menuToggle").classList.add("visible");
+      Khoidong();
+    }
+
+    function toggleControlMenu() {
+      const controlMenu = document.getElementById("controlMenu");
+      controlMenu.classList.toggle("visible");
+      document.getElementById("menuToggle").textContent = controlMenu.classList.contains("visible") ? "× Đóng" : "☰ Menu";
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. HÀM QUẢN LÝ HÌNH ẢNH
+    // -------------------------------------------------------------------------
+    function updateGalleryPreview() {
+      const galleryPreview = document.getElementById("galleryPreview");
+      const imageCount = document.getElementById("imageCount");
+      galleryPreview.innerHTML = "";
+      
+      myImages.forEach((url, index) => {
+        const item = document.createElement("div");
+        item.className = "gallery-item";
+        item.innerHTML = `
+          <img src="${url}" alt="Image ${index + 1}" onerror="this.src='https://via.placeholder.com/100?text=Error'">
+          <button class="delete-btn" onclick="deleteImage(${index})">×</button>
+        `;
+        galleryPreview.appendChild(item);
+      });
+      
+      imageCount.textContent = `Tổng: ${myImages.length} hình ảnh`;
+    }
+
+    function addImageURL() {
+      const input = document.getElementById("imageUrlInput");
+      const url = input.value.trim();
+      
+      if (url === "") {
+        alert("Vui lòng nhập URL hình ảnh!");
+        return;
+      }
+      
+      if (!url.match(/^https?:\/\/.+/)) {
+        alert("URL phải bắt đầu với http:// hoặc https://");
+        return;
+      }
+      
+      myImages.push(url);
+      input.value = "";
+      updateGalleryPreview();
+      alert("Hình ảnh đã được thêm thành công!");
+    }
+
+    function deleteImage(index) {
+      myImages.splice(index, 1);
+      updateGalleryPreview();
+      
+      if (myImages.length === 0) {
+        alert("Bạn đã xóa tất cả hình ảnh! Vui lòng thêm hình ảnh mới.");
+        Dunglai();
+      }
+    }
+
+    function applyUnlockBackground(imageUrl) {
+      const resolvedUrl = imageUrl || defaultBackgroundImage;
+      afterUnlockBackground.style.backgroundImage = `url('${resolvedUrl}')`;
+      localStorage.setItem("unlockBackground", resolvedUrl);
+    }
+
+    function handleBackgroundUpload(event) {
+      const file = event.target.files[0];
+      if (!file || !file.type.startsWith('image/')) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        applyUnlockBackground(e.target.result);
+        alert("Ảnh nền đã được cập nhật!");
+      };
+      reader.readAsDataURL(file);
+
+      event.target.value = '';
+    }
+
+    function resumeAudioPlayback() {
+      if (!backgroundAudio.src) return;
+      backgroundAudio.volume = 0.6;
+      backgroundAudio.play().catch(() => {
+        document.addEventListener("pointerdown", () => {
+          backgroundAudio.play().catch(() => {});
+        }, { once: true });
+      });
+    }
+
+    function saveMusicToIndexedDB(audioData) {
+      return musicDB.then((db) => new Promise((resolve, reject) => {
+        const tx = db.transaction("musicStore", "readwrite");
+        const store = tx.objectStore("musicStore");
+        const request = store.put(audioData, "lastMusic");
+        request.onsuccess = resolve;
+        request.onerror = () => reject(request.error);
+      }));
+    }
+
+    function clearSavedMusic() {
+      backgroundAudio.pause();
+      backgroundAudio.removeAttribute("src");
+      backgroundAudio.load();
+
+      localStorage.removeItem("unlockMusicData");
+
+      musicDB.then((db) => {
+        const tx = db.transaction("musicStore", "readwrite");
+        const store = tx.objectStore("musicStore");
+        store.delete("lastMusic");
+      }).catch(() => {});
+
+      alert("Đã xóa nhạc đã lưu!");
+    }
+
+    function exportSettingsToJson() {
+      const settings = {
+        floatingImages: myImages,
+        unlockBackground: localStorage.getItem("unlockBackground") || defaultBackgroundImage,
+        unlockMusicData: localStorage.getItem("unlockMusicData") || "",
+        scaleFactor: currentScaleFactor,
+        password: CORRECT_PASSWORD
+      };
+
+      const blob = new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "unlock-settings.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      alert("Đã xuất file cấu hình JSON!");
+    }
+
+    function importSettingsFromJson(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const settings = JSON.parse(e.target.result);
+
+          if (Array.isArray(settings.floatingImages)) {
+            myImages.splice(0, myImages.length, ...settings.floatingImages);
+            localStorage.setItem("floatingImages", JSON.stringify(myImages));
+            updateGalleryPreview();
+          }
+
+          if (settings.unlockBackground) {
+            applyUnlockBackground(settings.unlockBackground);
+          }
+
+          if (settings.unlockMusicData) {
+            backgroundAudio.src = settings.unlockMusicData;
+            localStorage.setItem("unlockMusicData", settings.unlockMusicData);
+            backgroundAudio.volume = 0.6;
+            backgroundAudio.play().catch(() => {});
+          }
+
+          if (typeof settings.scaleFactor === "number") {
+            currentScaleFactor = Math.min(3, Math.max(0.5, settings.scaleFactor));
+            document.documentElement.style.setProperty("--scale-factor", currentScaleFactor);
+            updateScaleDisplay();
+          }
+
+          alert("Đã nhập file cấu hình JSON thành công!");
+        } catch (error) {
+          console.error(error);
+          alert("File JSON không hợp lệ hoặc sai định dạng!");
+        }
+
+        event.target.value = "";
+      };
+
+      reader.readAsText(file);
+    }
+
+    function getMusicFromIndexedDB() {
+      return musicDB.then((db) => new Promise((resolve, reject) => {
+        const tx = db.transaction("musicStore", "readonly");
+        const store = tx.objectStore("musicStore");
+        const request = store.get("lastMusic");
+        request.onsuccess = () => resolve(request.result || "");
+        request.onerror = () => reject(request.error);
+      }));
+    }
+
+    function checkSavedMusicStatus() {
+      const localStatus = !!localStorage.getItem("unlockMusicData");
+      getMusicFromIndexedDB()
+        .then((value) => {
+          const indexedStatus = !!value;
+          const status = localStatus || indexedStatus;
+          alert(
+            status
+              ? "Nhạc đã lưu: có dữ liệu trong bộ nhớ.\nLocalStorage: " + localStatus + "\nIndexedDB: " + indexedStatus
+              : "Nhạc chưa được lưu.\nHãy chọn một file nhạc trước."
+          );
+        })
+        .catch(() => {
+          alert("Nhạc chưa được lưu hoặc IndexedDB không sẵn sàng.\nLocalStorage: " + localStatus);
+        });
+    }
+
+    function handleMusicUpload(event) {
+      const file = event.target.files[0];
+      if (!file || !file.type.startsWith('audio/')) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const audioData = e.target.result;
+        backgroundAudio.src = audioData;
+        backgroundAudio.volume = 0.6;
+
+        try {
+          if (audioData.length < 4 * 1024 * 1024) {
+            localStorage.setItem("unlockMusicData", audioData);
+          } else {
+            localStorage.removeItem("unlockMusicData");
+          }
+        } catch (error) {
+          console.warn("Không lưu nhạc vào localStorage:", error);
+        }
+
+        saveMusicToIndexedDB(audioData)
+          .catch((error) => {
+            console.warn("Không lưu nhạc vào IndexedDB:", error);
+          });
+
+        resumeAudioPlayback();
+        alert("Nhạc đã được thêm thành công!");
+      };
+      reader.readAsDataURL(file);
+
+      event.target.value = '';
+    }
+
+    // Xử lý upload file từ máy tính
+    function handleFileUpload(event) {
+      const files = Array.from(event.target.files).filter(file => file.type.startsWith('image/'));
+      if (files.length === 0) return;
+
+      myImages.splice(0, myImages.length);
+
+      for (const file of files) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          myImages.push(e.target.result);
+          localStorage.setItem("floatingImages", JSON.stringify(myImages));
+          updateGalleryPreview();
+        };
+        reader.readAsDataURL(file);
+      }
+      
+      // Reset input file
+      event.target.value = '';
+    }
+
+    // Cập nhật gallery khi trang tải xong
+    window.addEventListener("load", updateGalleryPreview);
+
+    // -------------------------------------------------------------------------
+    // 4. ĐIỀU CHỈNH KÍCH THƯỚC HÌNH ẢNH
+    // -------------------------------------------------------------------------
+    let currentScaleFactor = 4;
+
+    function updateScaleDisplay() {
+      document.getElementById("sizeDisplay").textContent = Math.round(currentScaleFactor * 100) + "%";
+    }
+
+    function increaseSize() {
+      currentScaleFactor += 0.2;
+      if (currentScaleFactor > 3) currentScaleFactor = 3;
+      document.documentElement.style.setProperty('--scale-factor', currentScaleFactor);
+      updateScaleDisplay();
+    }
+
+    function decreaseSize() {
+      currentScaleFactor -= 0.2;
+      if (currentScaleFactor < 0.5) currentScaleFactor = 0.5;
+      document.documentElement.style.setProperty('--scale-factor', currentScaleFactor);
+      updateScaleDisplay();
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. HỆ THỐNG KHÓA MẬT MÃ
+    // -------------------------------------------------------------------------
+    // ✏️ THAY ĐỔI MẬT MÃ TẠI ĐÂY (mặc định: 1234)
+    const CORRECT_PASSWORD = "041206";
+    
+    let enteredPassword = "";
+
+    function updatePasswordDots() {
+      const dotsContainer = document.getElementById("passwordDots");
+      dotsContainer.innerHTML = "";
+      
+      for (let i = 0; i < 6; i++) {
+        const dot = document.createElement("div");
+        dot.className = "password-dot";
+        if (i < enteredPassword.length) {
+          dot.classList.add("filled");
+        }
+        dotsContainer.appendChild(dot);
+      }
+    }
+
+    function addPasswordDigit(digit) {
+      if (enteredPassword.length < 6) {
+        enteredPassword += digit;
+        updatePasswordDots();
+        clearError();
+      }
+    }
+
+    function deletePasswordDigit() {
+      enteredPassword = enteredPassword.slice(0, -1);
+      updatePasswordDots();
+      clearError();
+    }
+
+    function clearError() {
+      document.getElementById("errorMessage").textContent = "";
+    }
+
+    function showError(message) {
+      document.getElementById("errorMessage").textContent = message;
+    }
+
+    function checkPassword() {
+      if (enteredPassword.length !== 6) {
+        showError("Mật mã phải 6 chữ số!");
+        return;
+      }
+
+      if (enteredPassword === CORRECT_PASSWORD) {
+        document.getElementById("lockScreen").classList.add("hidden");
+        document.getElementById("afterUnlockBackground").classList.add("visible");
+        document.getElementById("mainEntryScreen").classList.add("visible");
+        resumeAudioPlayback();
+        enteredPassword = "";
+        updatePasswordDots();
+      } else {
+        // Mật mã sai
+        showError("❌ Mật mã sai!");
+        enteredPassword = "";
+        updatePasswordDots();
+      }
+    }
+
+    // Khởi tạo màn hình khóa khi trang tải
+    window.addEventListener("load", async function() {
+      document.documentElement.style.setProperty('--scale-factor', currentScaleFactor);
+      applyUnlockBackground(savedBackgroundImage);
+
+      let musicToLoad = savedMusicData;
+      if (!musicToLoad) {
+        try {
+          musicToLoad = await getMusicFromIndexedDB();
+        } catch (error) {
+          console.warn("Không tải nhạc từ IndexedDB:", error);
+        }
+      }
+
+      if (musicToLoad) {
+        backgroundAudio.src = musicToLoad;
+        backgroundAudio.volume = 0.6;
+      }
+
+      document.addEventListener("pointerdown", function() {
+        if (backgroundAudio.src) {
+          backgroundAudio.play().catch(() => {});
+        }
+      }, { once: true });
+      updateScaleDisplay();
+      updatePasswordDots();
+    });
+
+    // Hỗ trợ nhập bằng bàn phím
+    document.addEventListener("keydown", function(event) {
+      if (document.getElementById("lockScreen").classList.contains("hidden")) return;
+      
+      if (event.key >= "0" && event.key <= "9") {
+        addPasswordDigit(event.key);
+      } else if (event.key === "Backspace") {
+        deletePasswordDigit();
+      } else if (event.key === "Enter") {
+        checkPassword();
+      }
+    });
+  </script>
+</body>
+</html>
